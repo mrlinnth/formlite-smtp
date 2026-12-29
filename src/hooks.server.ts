@@ -22,6 +22,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return resolve(event);
 	}
 
+	const path = event.url.pathname;
+
+	if (path === '/health') {
+		return resolve(event);
+	}
+
 	const session = await auth.api.getSession({
 		headers: event.request.headers
 	});
@@ -29,7 +35,6 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.user = session?.user ?? null;
 	event.locals.session = session?.session ?? null;
 
-	const path = event.url.pathname;
 	const isSetupPath = path === '/setup' || path.startsWith('/setup/');
 	const isLoginPath = path === '/auth/login' || path.startsWith('/auth/login/');
 

@@ -11,6 +11,7 @@ services:
     environment:
       NODE_ENV: production
       ORIGIN: ${ORIGIN:-http://localhost:3000}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
       DATABASE_PATH: /app/data/freeform.db
       BODY_SIZE_LIMIT: ${BODY_SIZE_LIMIT:-12M}
       ADDRESS_HEADER: ${ADDRESS_HEADER:-X-Forwarded-For}

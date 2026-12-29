@@ -48,6 +48,7 @@ FROM_EMAIL=forms@example.com
 
 | Variable | Description | Default |
 |----------|-------------|---------|
+| `BETTER_AUTH_SECRET` | Secret key used to sign session cookies. Required in production; generate with `openssl rand -base64 32`. | _(none)_ |
 | `DATABASE_PATH` | Path to the SQLite database file | `./data/freeform.db` (`/app/data/freeform.db` in Docker) |
 | `PORT` | Server port | `3000` |
 | `ORIGIN` | Public URL, including the scheme. Always trusted for login. | `http://localhost:3000` in Compose |
@@ -248,6 +249,7 @@ services:
     environment:
       NODE_ENV: production
       ORIGIN: ${ORIGIN:-http://localhost:3000}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
       DATABASE_PATH: /app/data/freeform.db
       BODY_SIZE_LIMIT: ${BODY_SIZE_LIMIT:-12M}
       ADDRESS_HEADER: ${ADDRESS_HEADER:-X-Forwarded-For}
