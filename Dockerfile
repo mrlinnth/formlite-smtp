@@ -57,6 +57,7 @@ EXPOSE 3000
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV DATABASE_PATH=/app/data/freeform.db
+ENV BODY_SIZE_LIMIT=12M
 ENV DEPLOY_TARGET=app
 
 CMD chown -R nodejs:nodejs /app/data && exec su nodejs -c "node build/index.js"

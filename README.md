@@ -10,39 +10,54 @@ A self-hosted Formspree alternative - multi-tenant form backend with email notif
 - 🔑 Optional single sign-on with any OpenID Connect provider
 - 📝 Create and manage multiple forms, grouped in workspaces
 - 👥 Invite people to a workspace as admin, member or viewer
-- 📧 Email notifications via Mailgun, with a customizable message
+- 📧 Email notifications via SMTP, with customizable messages and file attachments
 - ↩️ Auto-reply to whoever fills in the form (e.g. a lead magnet download link)
 - 🔗 Webhook integrations with HMAC signatures
-- 🍯 Honeypot spam protection, allowed domains and rate limiting
+- 🍯 Honeypot spam protection, allowed domains, rate limiting and optional Cloudflare Turnstile
 - 📱 Responsive dashboard
 
 ## Environment Variables
 
-### Required (for email notifications)
+### Email (SMTP)
+
+SMTP sends email through your mail provider. In production, configure `SMTP_HOST` and `FROM_EMAIL` to send mail. During development, Formlite logs email to the console when SMTP is unconfigured.
 
 | Variable | Description | Example |
 |----------|-------------|---------|
-| `MAILGUN_API_KEY` | Your Mailgun API key | `key-xxxxxxxxxxxxxxxx` |
-| `MAILGUN_DOMAIN` | Your Mailgun sending domain | `mg.yourdomain.com` |
-| `MAILGUN_FROM_EMAIL` | The "from" email address | `noreply@yourdomain.com` |
+| `SMTP_HOST` | Mail server hostname | `smtp.example.com` |
+| `SMTP_PORT` | Mail server port. Defaults to `465`. | `465` |
+| `SMTP_SECURE` | Use TLS from the start of the connection. Defaults to `true` on port `465` and `false` on other ports. | `true` |
+| `SMTP_USER` | Mail server username, when required | `your_smtp_user` |
+| `SMTP_PASS` | Mail server password, when required | `your_smtp_password` |
+| `FROM_EMAIL` | Sender address. `SMTP_FROM_EMAIL` is accepted as a fallback. | `forms@example.com` |
 
-> **Note:** In development mode (`NODE_ENV !== 'production'`), email notifications are logged to the console if Mailgun is not configured.
+For Resend SMTP, use an API key as the password and a sender address on your verified domain. See the [Resend SMTP setup guide](https://resend.com/changelog/smtp-service).
+
+```dotenv
+SMTP_HOST=smtp.resend.com
+SMTP_PORT=465
+SMTP_SECURE=true
+SMTP_USER=resend
+SMTP_PASS=re_your_api_key
+FROM_EMAIL=forms@example.com
+```
 
 ### Optional
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `DATABASE_PATH` | Path to SQLite database file | `/data/freeform.db` |
+| `DATABASE_PATH` | Path to the SQLite database file | `./data/freeform.db` (`/app/data/freeform.db` in Docker) |
 | `PORT` | Server port | `3000` |
-| `ORIGIN` | Canonical public URL (used by SvelteKit). Always trusted for login. | `http://localhost:3000` |
+| `ORIGIN` | Public URL, including the scheme. Always trusted for login. | `http://localhost:3000` in Compose |
+| `BODY_SIZE_LIMIT` | Maximum request body size, including form fields and upload overhead. Set to `12M` for file uploads. | `512K` outside Docker, `12M` in Docker |
+| `TURNSTILE_SECRET_KEY` | Server-side Cloudflare Turnstile secret. When set, all forms require a valid token. | _(none)_ |
 | `TRUSTED_ORIGINS` | Additional origins allowed to log in (comma-separated). Supports wildcards like `https://*.example.com`. | _(none)_ |
-| `NODE_ENV` | Environment mode | `development` |
-| `MAILGUN_REGION` | Mailgun API region (`us` or `eu`) | `us` |
+| `NODE_ENV` | Environment mode | `production` in Docker |
 | `SUBMISSION_RATE_LIMIT_PER_IP` | Max submissions per minute to a form from a single IP. `0` disables. | `10` |
 | `SUBMISSION_RATE_LIMIT_PER_FORM` | Max submissions per minute to a form overall. `0` disables. | `120` |
 | `AUTOREPLY_LIMIT_PER_RECIPIENT` | Max auto-replies a single address can receive from a form in 24 hours. `0` disables. | `3` |
-| `ADDRESS_HEADER` | Header holding the client IP when running behind a reverse proxy (e.g. `X-Forwarded-For`). See below. | _(none)_ |
-| `XFF_DEPTH` | Number of trusted proxies in front of the app, when `ADDRESS_HEADER=X-Forwarded-For`. | `1` |
+| `ADDRESS_HEADER` | Header holding the client IP when running behind a reverse proxy. See below. | `X-Forwarded-For` in Compose |
+| `XFF_DEPTH` | Number of trusted proxies in front of the app when using `X-Forwarded-For`. | `1` outside Compose, `2` in Compose |
 | `OIDC_ISSUER` | OpenID Connect issuer URL. Enables single sign-on together with `OIDC_CLIENT_ID`. See below. | _(none)_ |
 | `OIDC_CLIENT_ID` | Client ID registered with your identity provider. | _(none)_ |
 | `OIDC_CLIENT_SECRET` | Client secret. Leave empty for public clients (PKCE only). | _(none)_ |
@@ -62,11 +77,21 @@ Emails can be written as plain text or HTML, with placeholders:
 
 Values typed by visitors are always escaped, so they can't add markup to an HTML email. HTML emails also get a plain-text version for clients that don't show HTML. In plain-text emails, links you write become clickable.
 
-To limit abuse (someone entering another person's address), values typed by visitors are cut to one short line in auto-replies and are never turned into links, and each address receives at most `AUTOREPLY_LIMIT_PER_RECIPIENT` auto-replies per form per day. The counter is kept in memory, like the other rate limits. Auto-replies are sent from `MAILGUN_FROM_EMAIL`; you can set the sender name and the Reply-To address per form.
+To limit abuse (someone entering another person's address), values typed by visitors are cut to one short line in auto-replies and are never turned into links, and each address receives at most `AUTOREPLY_LIMIT_PER_RECIPIENT` auto-replies per form per day. The counter is kept in memory, like the other rate limits. Auto-replies use the configured `FROM_EMAIL` address. You can set the sender name and the Reply-To address per form.
 
 Each submission shows what happened to its auto-reply: sent, failed, skipped because of the daily limit, or not sent because there was no email address.
 
 When you turn the auto-reply on for a form that already has submissions, Settings → Emails offers to **send it to past submissions** from the last 24 hours, 7 days or 30 days. Each address gets it once, from its latest submission; addresses that already received it are skipped. Up to 500 emails per run, sent one at a time.
+
+### File uploads
+
+Use `enctype="multipart/form-data"` on HTML forms with file inputs. When submitting with JavaScript, send a `FormData` body and let the browser set the content type. A submission can include up to five files, with a limit of 5 MB per file and 10 MB total.
+
+Accepted formats are JPEG, PNG, GIF, WebP, PDF, Word (`.doc`, `.docx`), Excel (`.xls`, `.xlsx`), PowerPoint (`.ppt`, `.pptx`), CSV and plain text (`.txt`). Formlite attaches files to notification emails only and saves their details with the submission.
+
+### Cloudflare Turnstile
+
+Add a Turnstile widget with its public site key to each client form. Include the resulting `cf-turnstile-response` field in the submission. Set `TURNSTILE_SECRET_KEY` on the Formlite server to enable verification for all forms. Submissions with missing or invalid tokens receive HTTP 400 and appear in the Spam tab.
 
 ### Workspace members and invites
 
@@ -94,6 +119,8 @@ Invites are the only way to add people to a Formlite server after setup. Forms c
 Submissions are rate limited per client IP. Behind a reverse proxy (Traefik, Nginx, Dokploy, …) the app only sees the proxy's address unless you set `ADDRESS_HEADER=X-Forwarded-For`; without it, all visitors share the same per-IP limit. Counters are kept in memory, so they are per instance and reset on restart.
 
 Behind Cloudflare, set `ADDRESS_HEADER=CF-Connecting-IP`, and only accept traffic from [Cloudflare's IPs](https://www.cloudflare.com/ips/) on the server (otherwise anyone can send that header). When `ADDRESS_HEADER` is set, the IP shown with each submission and in the Spam tab comes from the same header as the rate limit.
+
+For CloudFront in front of Dokploy's Traefik proxy, Compose defaults to `ADDRESS_HEADER=X-Forwarded-For` and `XFF_DEPTH=2`. Set `XFF_DEPTH=1` if Traefik is your only proxy.
 
 ### Multi-domain login
 
@@ -159,10 +186,12 @@ The build outputs to `build/` with `build/index.js` as the entry point.
 ```bash
 NODE_ENV=production \
 ORIGIN=https://yourdomain.com \
-MAILGUN_API_KEY=your-api-key \
-MAILGUN_DOMAIN=mg.yourdomain.com \
-MAILGUN_FROM_EMAIL=noreply@yourdomain.com \
-DATABASE_PATH=/data/freeform.db \
+SMTP_HOST=smtp.example.com \
+SMTP_USER=your_smtp_user \
+SMTP_PASS=your_smtp_password \
+FROM_EMAIL=forms@example.com \
+BODY_SIZE_LIMIT=12M \
+DATABASE_PATH=./data/freeform.db \
 node build/index.js
 ```
 
@@ -180,29 +209,25 @@ docker build -t freeform .
 docker run -d \
   --name freeform \
   -p 3000:3000 \
-  -v /path/to/data:/data \
-  -e NODE_ENV=production \
-  -e ORIGIN=https://yourdomain.com \
-  -e MAILGUN_API_KEY=your-api-key \
-  -e MAILGUN_DOMAIN=mg.yourdomain.com \
-  -e MAILGUN_FROM_EMAIL=noreply@yourdomain.com \
+  -v /path/to/data:/app/data \
+  --env-file /path/to/formlite.env \
   freeform
 ```
 
+Use `.env.example` as a starting point for `/path/to/formlite.env`. Set `ORIGIN` to the URL visitors use, such as `http://localhost:3000` for a local instance. If you run the container directly, leave `ADDRESS_HEADER` and `XFF_DEPTH` unset.
+
 ### Using Docker Compose
 
-The easiest way to run Formlite is with Docker Compose:
+Copy `.env.example` to `.env` and fill in your public URL and SMTP settings. The Compose service exposes port 3000 to the container network for a reverse proxy.
 
 ```bash
-# Edit docker-compose.yml to set your environment variables
-# Then start the service:
-docker-compose up -d
+docker compose up -d --build
 
 # View logs
-docker-compose logs -f
+docker compose logs -f
 
 # Stop the service
-docker-compose down
+docker compose down
 ```
 
 Example `docker-compose.yml` configuration:
@@ -210,44 +235,78 @@ Example `docker-compose.yml` configuration:
 ```yaml
 services:
   freeform:
-    build: .
-    ports:
-      - "3000:3000"
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: app
+    expose:
+      - "3000"
     volumes:
-      - freeform-data:/data
+      - freeform-data:/app/data
     environment:
-      - NODE_ENV=production
-      - ORIGIN=https://yourdomain.com
-      - MAILGUN_API_KEY=your-api-key
-      - MAILGUN_DOMAIN=mg.yourdomain.com
-      - MAILGUN_FROM_EMAIL=noreply@yourdomain.com
+      NODE_ENV: production
+      ORIGIN: ${ORIGIN:-http://localhost:3000}
+      DATABASE_PATH: /app/data/freeform.db
+      BODY_SIZE_LIMIT: ${BODY_SIZE_LIMIT:-12M}
+      ADDRESS_HEADER: ${ADDRESS_HEADER:-X-Forwarded-For}
+      XFF_DEPTH: ${XFF_DEPTH:-2}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      FROM_EMAIL: ${FROM_EMAIL:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      SUBMISSION_RATE_LIMIT_PER_IP: ${SUBMISSION_RATE_LIMIT_PER_IP:-10}
+      SUBMISSION_RATE_LIMIT_PER_FORM: ${SUBMISSION_RATE_LIMIT_PER_FORM:-120}
+      AUTOREPLY_LIMIT_PER_RECIPIENT: ${AUTOREPLY_LIMIT_PER_RECIPIENT:-3}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-}
+      # Single sign-on with an OpenID Connect provider (optional, invite only).
+      # Redirect URI to register: <ORIGIN>/api/auth/oauth2/callback/oidc
+      # Post-logout redirect URI to register: <ORIGIN>/auth/login
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_PROVIDER_NAME: ${OIDC_PROVIDER_NAME:-}
+      OIDC_TOKEN_AUTH_METHOD: ${OIDC_TOKEN_AUTH_METHOD:-}
+      OIDC_ACCOUNT_URL: ${OIDC_ACCOUNT_URL:-}
+      PASSWORD_LOGIN: ${PASSWORD_LOGIN:-true}
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/health"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 10s
+    restart: unless-stopped
 
 volumes:
   freeform-data:
 ```
 
+### Deploying the app to Dokploy
+
+1. Create a Docker Compose service with GitHub as the source. Select your repository and branch, and set the Compose path to `docker-compose.yml`. [Dokploy source setup](https://docs.dokploy.com/docs/core/providers)
+2. Use `.env.example` as a template in the Environment tab. Set `ORIGIN` to the public HTTPS URL and add your SMTP settings. Enable **Create .env file** so Compose can read the values. [Dokploy Compose environment settings](https://docs.dokploy.com/docs/core/docker-compose)
+3. Add the public domain to the `freeform` service with container port `3000`, then deploy. [Dokploy Compose domains](https://docs.dokploy.com/docs/core/docker-compose/domains)
+
 ## Data Persistence
 
-Formlite uses SQLite for data storage. The database file is stored at the path specified by `DATABASE_PATH` (default: `/data/freeform.db`).
+Formlite uses SQLite for data storage. The database file is stored at the path specified by `DATABASE_PATH`, which defaults to `/app/data/freeform.db` in the app container.
 
 ### Volume Mount
 
-To persist data across container restarts, mount a volume to the `/data` directory:
+To keep data across container replacements, mount a volume at `/app/data`.
 
 ```bash
 # Docker run
-docker run -v /path/to/data:/data freeform
+docker run -v /path/to/data:/app/data freeform
 
 # Or with explicit database path
-docker run -v /path/to/data:/data -e DATABASE_PATH=/data/freeform.db freeform
+docker run -v /path/to/data:/app/data -e DATABASE_PATH=/app/data/freeform.db freeform
 ```
 
-The database directory is automatically created if it doesn't exist.
+If you are upgrading an existing Compose deployment, keep the same `freeform-data` volume and Compose project name so the new container opens the existing database at `/app/data/freeform.db`.
 
 ## Releases and Changelog
 

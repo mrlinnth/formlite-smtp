@@ -4,33 +4,41 @@ services:
       context: .
       dockerfile: Dockerfile
       target: app
-    ports:
-      - "3000:3000"
+    expose:
+      - "3000"
     volumes:
-      - freeform-data:/data
+      - freeform-data:/app/data
     environment:
-      - NODE_ENV=production
-      - DATABASE_PATH=/data/freeform.db
-      - ORIGIN=http://localhost:3000
-      # Additional origins allowed to log in (comma-separated). Supports wildcards
-      # like https://*.example.com. ORIGIN is always trusted automatically.
-      # - TRUSTED_ORIGINS=https://old-domain.com,https://new-domain.com
-      # Mailgun configuration (required for email notifications)
-      # - MAILGUN_API_KEY=your-api-key
-      # - MAILGUN_DOMAIN=your-domain.mailgun.org
-      # - MAILGUN_FROM_EMAIL=noreply@your-domain.com
+      NODE_ENV: production
+      ORIGIN: ${ORIGIN:-http://localhost:3000}
+      DATABASE_PATH: /app/data/freeform.db
+      BODY_SIZE_LIMIT: ${BODY_SIZE_LIMIT:-12M}
+      ADDRESS_HEADER: ${ADDRESS_HEADER:-X-Forwarded-For}
+      XFF_DEPTH: ${XFF_DEPTH:-2}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      FROM_EMAIL: ${FROM_EMAIL:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      SUBMISSION_RATE_LIMIT_PER_IP: ${SUBMISSION_RATE_LIMIT_PER_IP:-10}
+      SUBMISSION_RATE_LIMIT_PER_FORM: ${SUBMISSION_RATE_LIMIT_PER_FORM:-120}
+      AUTOREPLY_LIMIT_PER_RECIPIENT: ${AUTOREPLY_LIMIT_PER_RECIPIENT:-3}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-}
       # Single sign-on with an OpenID Connect provider (optional, invite only).
       # Redirect URI to register: <ORIGIN>/api/auth/oauth2/callback/oidc
       # Post-logout redirect URI to register: <ORIGIN>/auth/login
-      # - OIDC_ISSUER=https://id.example.com
-      # - OIDC_CLIENT_ID=formlite
-      # - OIDC_CLIENT_SECRET=your-client-secret
-      # - OIDC_PROVIDER_NAME=Example ID
-      # - OIDC_ACCOUNT_URL=https://id.example.com/account
-      # Allow only SSO (remove and restart to get back in if the provider is down).
-      # - PASSWORD_LOGIN=false
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_PROVIDER_NAME: ${OIDC_PROVIDER_NAME:-}
+      OIDC_TOKEN_AUTH_METHOD: ${OIDC_TOKEN_AUTH_METHOD:-}
+      OIDC_ACCOUNT_URL: ${OIDC_ACCOUNT_URL:-}
+      PASSWORD_LOGIN: ${PASSWORD_LOGIN:-true}
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/health"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 30s
       timeout: 10s
       retries: 3

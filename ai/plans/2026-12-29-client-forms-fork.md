@@ -64,7 +64,7 @@ Adapt Formlite into a public, self-hosted Formspree replacement for team-managed
 ### Tests
 `npm run check && npm test`
 
-## Phase 4: Docker, Dokploy & Docs
+## Phase 4: Docker, Dokploy & Docs [DONE]
 ### Tasks
 - [ ] 4.1 Update `Dockerfile` for upload body limit and consistent data path. Files: `Dockerfile`. Do: Keep `node:20-slim` and multi-stage `app` (default) + `marketing` targets. Add `ENV BODY_SIZE_LIMIT=12M` to the `app` runtime stage. Keep `/app/data` creation, ownership (`nodejs:nodejs`), `DATABASE_PATH=/app/data/freeform.db`, and `EXPOSE 3000`.
 - [ ] 4.2 Update `docker-compose.yml` for Dokploy behind Traefik + CloudFront. Files: `docker-compose.yml`. Do: Remove `ports: - "3000:3000"` and use `expose: - "3000"` (no `container_name`). Mount `freeform-data:/app/data` (matching `DATABASE_PATH=/app/data/freeform.db` and `Dockerfile` `chown`). Replace `wget` healthcheck with `["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]`. Update `environment` to use `${VAR}` / defaults for `ORIGIN`, `DATABASE_PATH=/app/data/freeform.db`, `BODY_SIZE_LIMIT=${BODY_SIZE_LIMIT:-12M}`, `ADDRESS_HEADER=${ADDRESS_HEADER:-X-Forwarded-For}`, `XFF_DEPTH=${XFF_DEPTH:-2}`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `FROM_EMAIL`, `TURNSTILE_SECRET_KEY`, and optional `TRUSTED_ORIGINS`/`OIDC_*`. Remove Mailgun env vars.
@@ -81,3 +81,4 @@ Adapt Formlite into a public, self-hosted Formspree replacement for team-managed
 - Phase 1: Replaced Mailgun with `nodemailer` SMTP transport, added attachment support, `.env.example`, and SMTP unit tests (40/40 tests passing).
 - Phase 2: Added multipart upload validation and email attachment support in `src/lib/server/uploads.ts` and submit handler (47/47 tests passing).
 - Phase 3: Added server-side Cloudflare Turnstile verification in `src/lib/server/turnstile.ts`, submit handler, and unit tests (53/53 tests passing).
+- Phase 4: Updated `Dockerfile`, `docker-compose.yml` (Dokploy-ready), and `README.md`; full `npm run check && npm test && npm run build` passed.
