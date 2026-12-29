@@ -1,7 +1,7 @@
 import { json, error, redirect } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import db from '$lib/db';
-import { sendToRecipients } from '$lib/email';
+import { sendToRecipients, type EmailAttachment } from '$lib/email';
 import { sendAutoreply, autoreplyReady, visitorAddress } from '$lib/server/autoreply';
 import {
 	renderEmail,
@@ -12,6 +12,7 @@ import {
 import { dispatchWebhooks, type Webhook } from '$lib/webhooks';
 import { isOriginAllowed } from '$lib/server/origin';
 import { consumeRateLimit } from '$lib/server/rate-limit';
+import { extractUploadedFiles } from '$lib/server/uploads';
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
 
@@ -169,7 +170,7 @@ function setNestedValue(obj: Record<string, unknown>, key: string, value: unknow
 function parseFormData(formData: FormData): Record<string, unknown> {
 	const data: Record<string, unknown> = {};
 	for (const [key, value] of formData.entries()) {
-		if (value instanceof File) {
+		if (typeof value !== 'string') {
 			continue;
 		}
 		setNestedValue(data, key, value);
@@ -241,6 +242,7 @@ export const POST: RequestHandler = async ({ params, request, getClientAddress }
 	const isJsonBody = contentType.includes('application/json');
 
 	let data: Record<string, unknown> | null = null;
+	let formData: FormData | undefined;
 
 	try {
 		if (isJsonBody) {
@@ -249,7 +251,8 @@ export const POST: RequestHandler = async ({ params, request, getClientAddress }
 				data = parsed as Record<string, unknown>;
 			}
 		} else {
-			data = parseFormData(await request.formData());
+			formData = await request.formData();
+			data = parseFormData(formData);
 		}
 	} catch {
 		data = null;
@@ -291,6 +294,22 @@ export const POST: RequestHandler = async ({ params, request, getClientAddress }
 		return respondSuccess();
 	}
 
+	let attachments: EmailAttachment[] | undefined;
+	if (formData) {
+		const uploadResult = await extractUploadedFiles(formData);
+		if (!uploadResult.ok) {
+			const { status, error: message } = uploadResult;
+			if (isAjax) {
+				return json({ ok: false, error: message }, { status, headers: corsHeaders });
+			}
+			return new Response(message, { status, headers: corsHeaders });
+		}
+		if (uploadResult.files.length > 0) {
+			attachments = uploadResult.attachments;
+			cleanData._attachments = uploadResult.files;
+		}
+	}
+
 	// Build meta object with request headers
 	const meta = {
 		ip: getRequestIp(request, clientAddress),
@@ -328,7 +347,7 @@ export const POST: RequestHandler = async ({ params, request, getClientAddress }
 
 	sendToRecipients(
 		targetEmails,
-		{ ...notification, replyTo: replyToEmail },
+		{ ...notification, replyTo: replyToEmail, attachments },
 		`notification for form "${form.name}"`
 	)
 		.then((results) => {

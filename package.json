@@ -26,7 +26,8 @@
     "test:email": "node --import tsx --test tests/email-template.test.ts tests/smtp-config.test.ts",
     "test:changelog": "node --import tsx --test tests/changelog.test.ts",
     "test:roles": "node --import tsx --test tests/roles.test.ts",
-    "test": "npm run test:migrations && npm run test:spam && npm run test:email && npm run test:changelog && npm run test:roles"
+    "test:uploads": "node --import tsx --test tests/uploads.test.ts",
+    "test": "npm run test:migrations && npm run test:spam && npm run test:email && npm run test:changelog && npm run test:roles && npm run test:uploads"
   },
   "devDependencies": {
     "@sveltejs/adapter-auto": "^7.0.0",
