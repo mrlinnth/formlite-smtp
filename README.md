@@ -4,6 +4,8 @@
 
 A self-hosted Formspree alternative - multi-tenant form backend with email notifications and webhooks.
 
+> Based on [Formlite](https://github.com/megabudino/formlite) by Davide Ruggeri (MIT License, see [LICENSE](LICENSE)). This fork adds standard SMTP email (`nodemailer`), file upload attachments, Cloudflare Turnstile verification, and Dokploy Docker Compose defaults.
+
 ## Features
 
 - 🔒 User authentication (initial setup, login, logout)
