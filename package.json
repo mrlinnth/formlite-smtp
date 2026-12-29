@@ -27,7 +27,8 @@
     "test:changelog": "node --import tsx --test tests/changelog.test.ts",
     "test:roles": "node --import tsx --test tests/roles.test.ts",
     "test:uploads": "node --import tsx --test tests/uploads.test.ts",
-    "test": "npm run test:migrations && npm run test:spam && npm run test:email && npm run test:changelog && npm run test:roles && npm run test:uploads"
+    "test:turnstile": "node --import tsx --test tests/turnstile.test.ts",
+    "test": "npm run test:migrations && npm run test:spam && npm run test:email && npm run test:changelog && npm run test:roles && npm run test:uploads && npm run test:turnstile"
   },
   "devDependencies": {
     "@sveltejs/adapter-auto": "^7.0.0",

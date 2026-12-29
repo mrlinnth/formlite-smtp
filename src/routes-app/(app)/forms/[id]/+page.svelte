@@ -418,7 +418,7 @@
 								<span class="fl-card__tile"><Icon name="shield" /></span>
 								<p class="mt-3 font-semibold">No blocked requests</p>
 								<p class="fl-muted mt-1 max-w-xs text-sm">
-									Requests that fail the honeypot or origin checks land here.
+									Requests that fail the honeypot, origin, or CAPTCHA checks land here.
 								</p>
 							</div>
 						{/snippet}

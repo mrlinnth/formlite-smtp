@@ -12,6 +12,7 @@ import {
 import { dispatchWebhooks, type Webhook } from '$lib/webhooks';
 import { isOriginAllowed } from '$lib/server/origin';
 import { consumeRateLimit } from '$lib/server/rate-limit';
+import { getTurnstileSecret, TURNSTILE_FIELD, verifyTurnstileToken } from '$lib/server/turnstile';
 import { extractUploadedFiles } from '$lib/server/uploads';
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
@@ -89,7 +90,7 @@ function logBlockedRequest(
 	request: Request,
 	origin: string | null,
 	data: Record<string, unknown>,
-	reason: 'origin_not_allowed' | 'honeypot',
+	reason: 'origin_not_allowed' | 'honeypot' | 'captcha_failed',
 	clientAddress: string | null
 ): void {
 	const ip = getRequestIp(request, clientAddress);
@@ -266,7 +267,7 @@ export const POST: RequestHandler = async ({ params, request, getClientAddress }
 		throw error(400, message);
 	}
 
-	const { _gotcha, ...cleanData } = data;
+	const { _gotcha, [TURNSTILE_FIELD]: turnstileToken, ...cleanData } = data;
 
 	if (!originAllowed) {
 		logBlockedRequest(form_id, request, requestOrigin, cleanData, 'origin_not_allowed', clientAddress);
@@ -292,6 +293,23 @@ export const POST: RequestHandler = async ({ params, request, getClientAddress }
 	if (_gotcha !== undefined && _gotcha !== null && _gotcha !== '') {
 		logBlockedRequest(form_id, request, requestOrigin, cleanData, 'honeypot', clientAddress);
 		return respondSuccess();
+	}
+
+	const secret = getTurnstileSecret();
+	if (secret) {
+		const verification = await verifyTurnstileToken({
+			secret,
+			token: typeof turnstileToken === 'string' ? turnstileToken : null,
+			remoteIp: getRequestIp(request, clientAddress)
+		});
+		if (!verification.ok) {
+			logBlockedRequest(form_id, request, requestOrigin, cleanData, 'captcha_failed', clientAddress);
+			const message = 'CAPTCHA verification failed';
+			if (isAjax) {
+				return json({ ok: false, error: message }, { status: 400, headers: corsHeaders });
+			}
+			return new Response(message, { status: 400, headers: corsHeaders });
+		}
 	}
 
 	let attachments: EmailAttachment[] | undefined;
