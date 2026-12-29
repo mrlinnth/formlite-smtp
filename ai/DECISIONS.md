@@ -1,0 +1,6 @@
+# Decisions
+
+- 2026-12-29: Replace Mailgun with `nodemailer@^8.0.11` over standard SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `FROM_EMAIL`). Why: works with Resend (`smtp.resend.com`) and any standard SMTP provider, major v8 is >6 months old. Ruled out: `resend` SDK (vendor lock-in), keeping Mailgun (doesn't meet SMTP requirement).
+- 2026-12-29: Handle uploaded files in memory and attach them to notification emails only (5 MB/file, 10 MB total, 5 files max; images, PDF, Office/text docs), storing only file metadata in `submissions.data`. Why: simplest solution for team-managed client forms without disk/S3 storage or download-auth complexity. Ruled out: local volume storage, S3 uploads.
+- 2026-12-29: Verify Cloudflare Turnstile server-side via global `TURNSTILE_SECRET_KEY` env var using built-in `fetch`. Why: avoids DB schema migration and extra dependencies while protecting all forms when enabled. Ruled out: Google reCAPTCHA, per-form CAPTCHA keys in DB.
+- 2026-12-29: Deploy on Dokploy via Docker Compose from GitHub using `expose: "3000"`, `/app/data` volume, and Node `127.0.0.1` healthcheck. Why: avoids Traefik port conflicts, Debian `node:20-slim` missing `wget`, IPv6 `localhost` issues, and `/data` vs `/app/data` permission mismatches. Ruled out: Dockerfile-only Application, zip upload.
