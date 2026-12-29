@@ -14,7 +14,7 @@ import {
 	isBodyFormat,
 	type BodyFormat
 } from '$lib/email-template';
-import { env } from '$env/dynamic/private';
+import { getFromEmailAddress } from '$lib/email-config';
 import {
 	findBackfillTargets,
 	backfillCounts,
@@ -206,7 +206,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 			// People who filled in the form before and haven't had the auto-reply, per time window
 			backfill: autoreplyReady(form) ? backfillCounts(form.id) : [],
 			// Address only, for the From line of the previews
-			fromAddress: (env.MAILGUN_FROM_EMAIL ?? '').match(/<([^>]+)>/)?.[1] ?? env.MAILGUN_FROM_EMAIL ?? ''
+			fromAddress: getFromEmailAddress()
 		},
 		workspace: workspace
 			? { id: workspace.id, name: workspace.name, role: workspace.role }

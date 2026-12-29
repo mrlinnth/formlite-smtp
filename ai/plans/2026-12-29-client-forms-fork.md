@@ -21,7 +21,7 @@ Adapt Formlite into a public, self-hosted Formspree replacement for team-managed
 - When `TURNSTILE_SECRET_KEY` is unset, CAPTCHA checks are skipped so local dev and existing tests keep working.
 - `XFF_DEPTH=2` in `.env.example` for CloudFront + Traefik.
 
-## Phase 1: SMTP Email & Repo Hygiene
+## Phase 1: SMTP Email & Repo Hygiene [DONE]
 ### Tasks
 - [ ] 1.1 Install `nodemailer@^8.0.11` in `dependencies` and `@types/nodemailer@^8.0.2` in `devDependencies`. Files: `package.json`, `package-lock.json`. Do: Run `npm install nodemailer@^8.0.11 && npm install -D @types/nodemailer@^8.0.2`.
 - [ ] 1.2 Create pure SMTP config parser and header helper (no `$env` import so Node tests can import it directly). Files: `src/lib/smtp-config.ts`. Do: Export `SmtpConfig` (`host: string`, `port: number`, `secure: boolean`, `user?: string`, `pass?: string`, `fromEmail: string`), `parseSmtpConfig(envObj: Record<string, string | undefined>): SmtpConfig | null` (reads `SMTP_HOST`, `SMTP_PORT` default `465`, `SMTP_SECURE` `'true'`/`'false'` defaulting to `port === 465`, `SMTP_USER`, `SMTP_PASS`, `FROM_EMAIL` with fallback `SMTP_FROM_EMAIL`; returns `null` if `SMTP_HOST` or `fromEmail` is missing when `NODE_ENV !== 'production'`, throws descriptive `Error` in production), `buildFromHeader(fromEmail: string, fromName?: string): string`, and `extractEmailAddress(fromEmail: string): string`. Pattern: `src/lib/email-config.ts` and `src/lib/email.ts`.
@@ -78,3 +78,4 @@ Adapt Formlite into a public, self-hosted Formspree replacement for team-managed
 `npm run check && npm test && npm run build`
 
 ## Result
+- Phase 1: Replaced Mailgun with `nodemailer` SMTP transport, added attachment support, `.env.example`, and SMTP unit tests (40/40 tests passing).

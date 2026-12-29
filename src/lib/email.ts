@@ -1,4 +1,8 @@
-import { getMailgunConfig, emailEnabled, isDevelopment } from './email-config';
+import nodemailer from 'nodemailer';
+import { getSmtpConfig, type SmtpConfig } from './email-config';
+import { buildFromHeader } from './smtp-config';
+
+export { buildFromHeader } from './smtp-config';
 
 export interface SendEmailResult {
 	success: boolean;
@@ -11,21 +15,34 @@ export interface MultiRecipientResult {
 	error?: string;
 }
 
+export interface EmailAttachment {
+	filename: string;
+	content: Buffer;
+	contentType: string;
+}
+
 export interface EmailMessage {
 	subject: string;
 	text: string;
 	html?: string;
 	replyTo?: string;
-	// Shown as the sender's name. The address always stays MAILGUN_FROM_EMAIL.
+	// Overrides the display name while keeping the configured sender address.
 	fromName?: string;
+	attachments?: EmailAttachment[];
 }
 
-// MAILGUN_FROM_EMAIL can be a bare address or already "Name <address>".
-export function buildFromHeader(fromEmail: string, fromName?: string): string {
-	const name = fromName?.replace(/["<>\\\r\n]/g, '').trim();
-	if (!name) return fromEmail;
-	const address = fromEmail.match(/<([^>]+)>/)?.[1] ?? fromEmail.trim();
-	return `"${name}" <${address}>`;
+let transporter: nodemailer.Transporter | undefined;
+
+function getTransporter({ host, port, secure, user, pass }: SmtpConfig): nodemailer.Transporter {
+	transporter ??= nodemailer.createTransport({
+		host,
+		port,
+		secure,
+		auth: user || pass ? { user, pass } : undefined,
+		disableFileAccess: true,
+		disableUrlAccess: true
+	});
+	return transporter;
 }
 
 function logDevEmail(to: string, message: EmailMessage): void {
@@ -40,49 +57,29 @@ function logDevEmail(to: string, message: EmailMessage): void {
 		console.log(`  Reply-To: ${message.replyTo}`);
 	}
 	console.log(`  Body: ${bodyPreview}`);
+	if (message.attachments?.length) {
+		const names = message.attachments.map(({ filename }) => filename);
+		console.log(`  Attachments (${names.length}): ${names.join(', ')}`);
+	}
 }
 
 export async function sendEmail(to: string, message: EmailMessage): Promise<SendEmailResult> {
-	const mailgunConfig = getMailgunConfig();
-	if (!mailgunConfig) {
-		if (isDevelopment()) {
-			logDevEmail(to, message);
-			return { success: true };
-		}
-		return { success: false, error: 'Email not configured' };
+	const config = getSmtpConfig();
+	if (!config) {
+		logDevEmail(to, message);
+		return { success: true };
 	}
-
-	const formData = new FormData();
-	formData.append('from', buildFromHeader(mailgunConfig.fromEmail, message.fromName));
-	formData.append('to', to);
-	formData.append('subject', message.subject);
-	formData.append('text', message.text);
-	if (message.html) {
-		formData.append('html', message.html);
-	}
-	if (message.replyTo) {
-		formData.append('h:Reply-To', message.replyTo);
-	}
-
-	const baseUrl = mailgunConfig.region === 'eu' ? 'https://api.eu.mailgun.net' : 'https://api.mailgun.net';
-	const url = `${baseUrl}/v3/${mailgunConfig.domain}/messages`;
-	const auth = Buffer.from(`api:${mailgunConfig.apiKey}`).toString('base64');
 
 	try {
-		const response = await fetch(url, {
-			method: 'POST',
-			headers: {
-				Authorization: `Basic ${auth}`
-			},
-			body: formData
+		await getTransporter(config).sendMail({
+			from: buildFromHeader(config.fromEmail, message.fromName),
+			to,
+			subject: message.subject,
+			text: message.text,
+			html: message.html,
+			replyTo: message.replyTo,
+			attachments: message.attachments
 		});
-
-		if (!response.ok) {
-			const errorText = await response.text();
-			console.error(`[Email] Mailgun API error: ${response.status} - ${errorText}`);
-			return { success: false, error: `Mailgun API error: ${response.status}` };
-		}
-
 		return { success: true };
 	} catch (err) {
 		const message = err instanceof Error ? err.message : 'Unknown error';
@@ -96,10 +93,6 @@ export async function sendToRecipients(
 	message: EmailMessage,
 	label: string
 ): Promise<MultiRecipientResult[]> {
-	if (!emailEnabled() && !isDevelopment()) {
-		return to.map((email) => ({ email, success: false, error: 'Email not configured' }));
-	}
-
 	const results: MultiRecipientResult[] = [];
 
 	for (const email of to) {
